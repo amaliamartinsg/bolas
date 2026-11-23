@@ -19,6 +19,7 @@ h1{font-size:28px}
 .card.sub{border-width:1.5px;border-color:#CFC3A6;border-radius:14px;padding:12px;background:#FFFCF5}
 label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:#3F5649}
 input[type=text],input[type=email],input[type=password],input[type=datetime-local],textarea{font:600 15px 'Figtree',system-ui,sans-serif;color:#16342A;border:2px solid #16342A;border-radius:10px;padding:9px 10px;background:#fff;width:100%}
+select{font:600 15px 'Figtree',system-ui,sans-serif;color:#16342A;border:2px solid #16342A;border-radius:10px;padding:9px 10px;background:#fff;width:100%}
 textarea{min-height:90px;resize:vertical;line-height:1.4}
 button{font:700 14px 'Figtree',system-ui,sans-serif;border:2px solid #16342A;background:#fff;color:#16342A;border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
 button.pri{background:#16342A;color:#FBF3E4}
@@ -44,7 +45,7 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
   'use strict';
   var C = window.CONFIG || {};
   var TK = 'nv-admin-token';
-  var token = null, days = [], words = [], busy = false;
+  var token = null, days = [], words = [], rosco = [], busy = false;
   var app = document.getElementById('app');
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -84,6 +85,8 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
     try {
       days = await api('GET', '/rest/v1/days?select=*&order=pos');
       words = await api('GET', '/rest/v1/words?select=*&order=day,pos');
+      // Si todavía no se ha ejecutado migracion-rosco.sql, la tabla no existe: el resto del panel sigue funcionando.
+      try { rosco = await api('GET', '/rest/v1/rosco?select=*&order=pos'); } catch (e) { if (e.message === 'auth') throw e; rosco = []; }
       render();
     } catch (e) { if (e.message !== 'auth') { app.innerHTML = '<p class="warn">No se pudieron cargar los datos. ' + esc(e.message) + '</p>'; } }
   }
@@ -98,6 +101,25 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
   var ST = { solved: 'Acertada', blown: 'Bloqueada (3 fallos)', active: 'Le toca ahora', locked: 'Bloqueada' };
   function localDT(iso) { if (!iso) return ''; var d = new Date(iso), p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
+
+  var RST = { pending: 'Pendiente', correct: 'Acertada', wrong: 'Fallada' };
+  var RCL = { pending: 't-locked', correct: 't-solved', wrong: 't-blown' };
+  function roscoAdmin() {
+    if (!rosco.length) return '<p class="warn">Todavía no hay letras del rosco. Ejecuta migracion-rosco.sql y contenido-rosco.sql en Supabase.</p>';
+    var ok = rosco.filter(function (l) { return l.status === 'correct'; }).length, bad = rosco.filter(function (l) { return l.status === 'wrong'; }).length, pend = rosco.length - ok - bad;
+    var prov = rosco.filter(function (l) { return /\[PROVISIONAL\]/i.test(l.clue) || !l.accept; }).map(function (l) { return l.letter; });
+    var h = '<div class="card sub"><h3>Rosco del pasapalabra</h3><p class="muted">Acertadas ' + ok + ' · falladas ' + bad + ' · pendientes ' + pend + ' (de ' + rosco.length + ')</p>';
+    if (prov.length) h += '<p class="warn">Pistas provisionales o sin respuesta: ' + esc(prov.join(', ')) + '. Edítalas abajo y quita «[PROVISIONAL]».</p>';
+    h += '<div class="row"><button data-act="rresetall" class="red">Reiniciar el rosco</button></div></div>';
+    rosco.forEach(function (l) {
+      h += '<div class="card sub" data-l="' + esc(l.letter) + '"><div class="row"><h3>' + esc(l.letter) + '</h3><span class="tag ' + RCL[l.status] + '">' + RST[l.status] + '</span><span class="muted">Pasapalabras: ' + l.skips + '</span></div>';
+      h += '<p class="muted">' + (l.mode === 'contiene' ? 'Contiene la ' : 'Empieza por ') + esc(l.letter) + ' · ' + esc(l.clue) + ' → <b>' + esc(l.answer) + '</b></p>';
+      h += '<div class="row"><button data-act="rpend">Dejar pendiente</button><button data-act="rsolve"' + (l.status === 'correct' ? ' disabled' : '') + '>Darla por acertada</button></div>';
+      h += '<details><summary>Editar pista y respuestas</summary><label>Tipo<select data-f="mode"><option value="empieza"' + (l.mode === 'empieza' ? ' selected' : '') + '>Empieza por</option><option value="contiene"' + (l.mode === 'contiene' ? ' selected' : '') + '>Contiene la</option></select></label><label>Pista<textarea data-f="clue">' + esc(l.clue) + '</textarea></label><label>Respuesta que se enseña si falla<input type="text" data-f="answer" value="' + esc(l.answer) + '"></label><label>Respuestas válidas (separadas por | )<input type="text" data-f="accept" value="' + esc(l.accept) + '"></label><div class="row"><button data-act="rsave" class="pri">Guardar</button></div></details></div>';
+    });
+    return h;
+  }
+
   function render() {
     var h = '<div class="top"><h1>Panel de las chicas</h1><button id="out">Salir</button></div><p class="warn">Todo lo que cambies aquí se ve en el móvil de Sanae en unos segundos.</p>';
     days.forEach(function (d) {
@@ -107,6 +129,7 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
       h += '<div class="row"><button data-act="force" class="' + (d.force_open ? 'on' : '') + '">' + (d.force_open ? 'Abierto a la fuerza (quitar)' : 'Abrir ya') + '</button><button data-act="resetday" class="red">Reiniciar este día</button></div>';
       h += '<label>Se abre solo a partir de (hora de Múnich; vacío = siempre abierto)<input type="datetime-local" data-f="opens_at" value="' + esc(localDT(d.opens_at)) + '"></label>';
       h += '<label>Texto de arriba<textarea data-f="intro">' + esc(d.intro) + '</textarea></label><div class="row"><button data-act="saveday" class="pri">Guardar fecha y texto</button></div>';
+      if (d.kind === 'rosco') h += roscoAdmin();
       ws.forEach(function (w) {
         var s = wstatus(d, w, ws);
         h += '<div class="card sub" data-w="' + esc(w.id) + '"><div class="row"><h3>' + (w.pos) + '. ' + esc(w.label) + '</h3><span class="tag t-' + s + '">' + ST[s] + '</span><span class="muted">Fallos: ' + w.fails + '/3</span></div><div class="row">';
@@ -114,15 +137,16 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
         h += '<button data-act="solve"' + (w.solved ? ' disabled' : '') + '>Darla por acertada</button><button data-act="resetw">Reiniciar (3 bolas)</button></div>';
         h += '<details><summary>Editar acertijo, respuestas y pista</summary><label>Palabra (cómo se enseña)<input type="text" data-f="label" value="' + esc(w.label) + '"></label><label>Acertijo<textarea data-f="riddle">' + esc(w.riddle) + '</textarea></label><label>Respuestas válidas (separadas por | )<input type="text" data-f="accept" value="' + esc(w.accept) + '"></label><label>Pista que desbloquea<input type="text" data-f="clue" value="' + esc(w.clue) + '"></label><div class="row"><button data-act="savew" class="pri">Guardar</button></div></details></div>';
       });
-      h += '<div class="card sub"><h3>Planning que desbloquea este día</h3><label>Título<input type="text" data-p="plan_title" value="' + esc(d.plan_title) + '"></label><label>Una línea por parada con formato «hora | título | descripción». Sin hora (sale «Después»), deja vacío antes de la primera barra: « | título | descripción»<textarea data-p="plan_body" style="min-height:190px">' + esc(d.plan_body) + '</textarea></label><div class="row"><button data-act="saveplan" class="pri">Guardar planning</button><button data-act="planforce" class="' + (d.plan_force ? 'on' : '') + '">' + (d.plan_force ? 'Enseñado a la fuerza (quitar)' : 'Enseñárselo ya aunque no haya acertado') + '</button></div><p class="muted">Se lo enseña la web cuando acierta las tres palabras del día, o si lo fuerzas aquí.</p></div></section>';
+      h += '<div class="card sub"><h3>Planning que desbloquea este día</h3><label>Título<input type="text" data-p="plan_title" value="' + esc(d.plan_title) + '"></label><label>Una línea por parada con formato «hora | título | descripción». Sin hora (sale «Después»), deja vacío antes de la primera barra: « | título | descripción»<textarea data-p="plan_body" style="min-height:190px">' + esc(d.plan_body) + '</textarea></label><div class="row"><button data-act="saveplan" class="pri">Guardar planning</button><button data-act="planforce" class="' + (d.plan_force ? 'on' : '') + '">' + (d.plan_force ? 'Enseñado a la fuerza (quitar)' : 'Enseñárselo ya aunque no haya acertado') + '</button></div><p class="muted">' + (d.kind === 'rosco' ? 'Este día no tiene palabras: el planning solo se enseña (cuando el rosco ha terminado) si lo fuerzas aquí.' : 'Se lo enseña la web cuando acierta las tres palabras del día, o si lo fuerzas aquí.') + '</p></div></section>';
     });
-    h += '<section class="card"><h2>Reiniciar todo</h2><p class="muted">Pone a cero los intentos, las palabras acertadas y los desbloqueos de todos los días, y quita «Abrir ya» y «Enseñar planning ya» (para la prueba general y justo antes de empezar). No toca los textos ni las fechas.</p><button class="red" data-act="resetall">Reiniciar todo el progreso</button></section>';
+    h += '<section class="card"><h2>Reiniciar todo</h2><p class="muted">Pone a cero los intentos, las palabras acertadas, los desbloqueos y el rosco de todos los días, y quita «Abrir ya» y «Enseñar planning ya» (para la prueba general y justo antes de empezar). No toca los textos ni las fechas.</p><button class="red" data-act="resetall">Reiniciar todo el progreso</button></section>';
     app.innerHTML = h;
   }
 
   function val(root, sel) { var el = root.querySelector(sel); return el ? el.value : ''; }
   async function act(btn) {
     var a = btn.getAttribute('data-act'), dayEl = btn.closest('[data-day]'), wEl = btn.closest('[data-w]');
+    var lEl = btn.closest('[data-l]'), lid = lEl && lEl.getAttribute('data-l');
     var did = dayEl && dayEl.getAttribute('data-day'), wid = wEl && wEl.getAttribute('data-w');
     var d = days.filter(function (x) { return x.id === did; })[0], w = words.filter(function (x) { return x.id === wid; })[0];
     var P = 'Prefer', RET = { 'Prefer': 'return=minimal' };
@@ -137,8 +161,12 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
     else if (a === 'solve') { if (!confirm('¿Dar por acertada «' + w.label + '»? Sanae verá su pista ya.')) return; await api('PATCH', '/rest/v1/words?id=eq.' + wid, { solved: true }, RET); }
     else if (a === 'resetw') await api('PATCH', '/rest/v1/words?id=eq.' + wid, Z, RET);
     else if (a === 'savew') await api('PATCH', '/rest/v1/words?id=eq.' + wid, { label: val(wEl, '[data-f="label"]'), riddle: val(wEl, '[data-f="riddle"]'), accept: val(wEl, '[data-f="accept"]'), clue: val(wEl, '[data-f="clue"]') }, RET);
-    else if (a === 'resetday') { if (!confirm('¿Reiniciar todo ' + d.title + '? Vuelve a empezar desde cero.')) return; await api('PATCH', '/rest/v1/words?day=eq.' + did, { fails: 0, solved: false, unlocked: false }, RET); await api('PATCH', '/rest/v1/days?id=eq.' + did, { plan_force: false }, RET); }
-    else if (a === 'resetall') { if (!confirm('¿Reiniciar el progreso de TODOS los días? También se quita «Abrir ya» y «Enseñar planning ya»: cada día volverá a abrirse por su fecha.')) return; await api('PATCH', '/rest/v1/words?id=neq.__none__', { fails: 0, solved: false, unlocked: false }, RET); await api('PATCH', '/rest/v1/days?id=neq.__none__', { force_open: false, plan_force: false }, RET); }
+    else if (a === 'rpend') await api('PATCH', '/rest/v1/rosco?letter=eq.' + encodeURIComponent(lid), { status: 'pending', skips: 0 }, RET);
+    else if (a === 'rsolve') { if (!confirm('¿Dar por acertada la letra ' + lid + '?')) return; await api('PATCH', '/rest/v1/rosco?letter=eq.' + encodeURIComponent(lid), { status: 'correct' }, RET); }
+    else if (a === 'rsave') await api('PATCH', '/rest/v1/rosco?letter=eq.' + encodeURIComponent(lid), { mode: val(lEl, '[data-f="mode"]'), clue: val(lEl, '[data-f="clue"]'), answer: val(lEl, '[data-f="answer"]'), accept: val(lEl, '[data-f="accept"]') }, RET);
+    else if (a === 'rresetall') { if (!confirm('¿Reiniciar el rosco? Todas las letras vuelven a estar pendientes.')) return; await api('PATCH', '/rest/v1/rosco?letter=neq.__none__', { status: 'pending', skips: 0 }, RET); }
+    else if (a === 'resetday') { if (!confirm('¿Reiniciar todo ' + d.title + '? Vuelve a empezar desde cero.')) return; await api('PATCH', '/rest/v1/words?day=eq.' + did, { fails: 0, solved: false, unlocked: false }, RET); if (d.kind === 'rosco') await api('PATCH', '/rest/v1/rosco?letter=neq.__none__', { status: 'pending', skips: 0 }, RET); await api('PATCH', '/rest/v1/days?id=eq.' + did, { plan_force: false }, RET); }
+    else if (a === 'resetall') { if (!confirm('¿Reiniciar el progreso de TODOS los días? También se quita «Abrir ya» y «Enseñar planning ya»: cada día volverá a abrirse por su fecha.')) return; await api('PATCH', '/rest/v1/words?id=neq.__none__', { fails: 0, solved: false, unlocked: false }, RET); if (rosco.length) await api('PATCH', '/rest/v1/rosco?letter=neq.__none__', { status: 'pending', skips: 0 }, RET); await api('PATCH', '/rest/v1/days?id=neq.__none__', { force_open: false, plan_force: false }, RET); }
     toast('Guardado');
     await load();
   }

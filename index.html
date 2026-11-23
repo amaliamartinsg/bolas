@@ -93,6 +93,15 @@ form button:disabled,input:disabled{opacity:.6}
 #plan .bye{margin:26px 18px 0;display:flex;align-items:center;gap:12px}
 #plan .bye i{flex:1;height:2px;background:#16342A}
 #plan .bye span{font-family:'Fraunces',Georgia,serif;font-style:italic;font-weight:600;font-size:22px}
+.rosco{display:flex;flex-direction:column;gap:16px}
+.rosco svg.ring{width:100%;height:auto;display:block;max-width:420px;margin:0 auto}
+.rcard{border:2px solid #16342A;border-radius:22px;padding:18px;background:#fff;display:flex;flex-direction:column;gap:12px}
+.rcard .mode{font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#3F5649}
+.rcard .rclue{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:21px;line-height:1.35;margin:0}
+.rcard .pass{height:48px;border:2px solid #16342A;border-radius:14px;background:transparent;color:#16342A;font:700 16px 'Figtree',system-ui,sans-serif;cursor:pointer}
+.rcard .pass:disabled,.rcard form button:disabled{opacity:.5;cursor:default}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:#3F5649;justify-content:center}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1.5px solid #16342A}
 .lost{font-size:15px;line-height:1.5;color:#E9C46A}
 .shakeA{animation:shakeA .45s}.shakeB{animation:shakeB .45s}
 @keyframes shakeA{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
@@ -136,10 +145,21 @@ form button:disabled,input:disabled{opacity:.6}
         '<b>Escribe</b> aquí la palabra que hayamos desbloqueado.',
         '<b>Si fallas</b>, se rompe una de tus 3 bolas. Si se rompen las tres, esa palabra se bloquea y <b>su pista se pierde</b>.'
       ]
+    },
+    domingo: {
+      h1: '¡Hoy se juega al rosco!',
+      cta: 'A jugar',
+      rules: [
+        '<b>Una pista por letra</b>, de la A a la Z. La respuesta empieza por esa letra, o la contiene si lo dice la pista.',
+        '<b>Aciertas</b>: la letra se pone verde y pasas a la siguiente.',
+        '<b>Fallas</b>: la letra se pone roja y ya no se puede repetir.',
+        '<b>Pasapalabra</b>: la dejas para la siguiente vuelta del rosco.',
+        '<b>Sin prisa</b>: no hay reloj. Cuenta cuántas letras consigues poner en verde.'
+      ]
     }
   };
 
-  var state = null, cur = null, shake = '', busy = false, offline = false, lastJson = '';
+  var state = null, cur = null, shake = '', busy = false, offline = false, lastJson = '', rmsg = '';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
@@ -183,7 +203,7 @@ form button:disabled,input:disabled{opacity:.6}
       H.rules.forEach(function (r, i) { h += '<li><span class="num" aria-hidden="true">' + (i + 1) + '</span><p>' + r + '</p></li>'; });
       h += '</ol>';
     }
-    return h + '<a class="go" href="#camino">Empezar el camino</a></header>';
+    return h + '<a class="go" href="#camino">' + esc(H.cta || 'Empezar el camino') + '</a></header>';
   }
 
   // app_state no manda 'seq': el viernes va en orden; si algún día lo manda, se usa tal cual.
@@ -253,6 +273,89 @@ form button:disabled,input:disabled{opacity:.6}
     }
   }
 
+
+  // ---- Rosco del pasapalabra ----
+  function ringSvg(r) {
+    var n = r.letters.length, cx = 170, cy = 170, R = 148, h = '';
+    var cur = r.current && r.current.letter;
+    h += '<svg class="ring" viewBox="0 0 340 340" role="img" aria-label="Rosco: ' + r.ok + ' aciertos, ' + r.bad + ' fallos, quedan ' + r.pending + ' letras">';
+    r.letters.forEach(function (l, i) {
+      var a = (-90 + i * 360 / n) * Math.PI / 180, x = (cx + R * Math.cos(a)).toFixed(1), y = (cy + R * Math.sin(a)).toFixed(1);
+      var fill = '#FBF3E4', stroke = '#16342A', tc = '#16342A', rad = 14.5, sw = 1.8;
+      if (l.status === 'correct') { fill = '#2E5A47'; tc = '#fff'; }
+      else if (l.status === 'wrong') { fill = '#A8232F'; stroke = '#A8232F'; tc = '#fff'; }
+      else if (l.letter === cur) { fill = '#D4A73C'; rad = 17; sw = 3; }
+      h += '<g aria-hidden="true"><circle cx="' + x + '" cy="' + y + '" r="' + rad + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/><text x="' + x + '" y="' + (+y + 5.5) + '" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="800" font-size="16" fill="' + tc + '">' + esc(l.letter) + '</text></g>';
+    });
+    if (r.current) {
+      h += '<text x="170" y="118" text-anchor="middle" font-family="Figtree,system-ui,sans-serif" font-weight="700" font-size="13" letter-spacing="2" fill="#3F5649">' + (r.current.mode === 'contiene' ? 'CONTIENE LA' : 'EMPIEZA POR') + '</text>';
+      h += '<text x="170" y="200" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="800" font-size="88" fill="#A8232F">' + esc(r.current.letter) + '</text>';
+    } else {
+      h += '<text x="170" y="182" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="800" font-size="30" fill="#2E5A47">¡Rosco</text><text x="170" y="216" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="800" font-size="30" fill="#2E5A47">completo!</text>';
+    }
+    h += '<text x="170" y="236" text-anchor="middle" font-family="Figtree,system-ui,sans-serif" font-weight="700" font-size="14" fill="#16342A">' + (r.pending ? 'Quedan ' + r.pending : r.ok + ' de ' + r.total) + '</text>';
+    return h + '</svg>';
+  }
+
+  function roscoDay(d) {
+    var r = d.rosco;
+    var h = hero(d) + '<div id="camino" class="rosco" style="margin-top:6px">';
+    if (!r || !r.total) return h + '<p class="banner">El rosco todavía no está preparado.</p></div>';
+    h += ringSvg(r);
+    h += '<div class="legend" aria-hidden="true"><span><i style="background:#2E5A47"></i>Acertada ' + r.ok + '</span><span><i style="background:#A8232F;border-color:#A8232F"></i>Fallada ' + r.bad + '</span><span><i style="background:#D4A73C"></i>Te toca</span></div>';
+    if (r.current) {
+      var c = r.current, dis = busy || offline ? ' disabled' : '';
+      h += '<section class="rcard" aria-label="Pista de la letra ' + esc(c.letter) + '"><span class="mode">' + (c.mode === 'contiene' ? 'Contiene la ' : 'Empieza por ') + esc(c.letter) + (r.pending < r.total && c.round > 1 ? ' · segunda vuelta' : '') + '</span><p class="rclue">' + esc(c.clue) + '</p>';
+      h += '<form data-rosco="' + esc(c.letter) + '" autocomplete="off"><label class="vh" for="g-rosco">Tu respuesta</label><input id="g-rosco" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Tu respuesta"' + dis + '><button type="submit"' + dis + '>Responder</button></form>';
+      h += '<button class="pass" type="button" data-pass="' + esc(c.letter) + '"' + dis + '>Pasapalabra</button>';
+      h += (busy ? '<p class="msg" role="status">Comprobando…</p>' : rmsg ? '<p class="' + (/^¡Bien/.test(rmsg) ? 'ok' : 'msg') + '" role="status">' + esc(rmsg) + '</p>' : '') + '</section>';
+    } else {
+      h += '<section class="final" aria-label="Resultado"><span class="k">Rosco terminado</span><h2>' + r.ok + ' de ' + r.total + ' letras</h2>';
+      h += '<p class="lead">' + (r.bad ? 'Estas son las que se escaparon:' : '¡Todas! Ni una letra roja.') + '</p>';
+      if (r.bad) {
+        h += '<ul>';
+        (r.missed || []).forEach(function (m) { h += '<li style="background:#FBE3E1;color:#7E1A23"><b>' + esc(m.letter) + '</b><span>' + esc(m.answer) + '</span></li>'; });
+        h += '</ul>';
+      }
+      if (d.plan_body && String(d.plan_body).trim()) h += '<button class="planbtn" data-plan="' + esc(d.id) + '">Ver el planning</button>';
+      h += '</section>';
+    }
+    return h + '</div>';
+  }
+
+  async function onRosco(e) {
+    var f = e.target.closest('form[data-rosco]');
+    if (!f) return;
+    e.preventDefault();
+    if (busy || offline) return;
+    var letter = f.getAttribute('data-rosco'), inp = f.querySelector('input'), val = inp.value.trim();
+    if (!val) { inp.focus(); return; }
+    busy = true; rmsg = ''; render();
+    var r = null, failed = false;
+    try { r = await rpc('app_rosco_try', { letter: letter, guess: val }); } catch (err) { failed = true; }
+    busy = false;
+    if (failed) { offline = true; render(); return; }
+    if (r && r.ok) rmsg = '¡Bien! La ' + letter + ' es tuya.';
+    else if (r && !r.error) rmsg = 'Esa no era. La ' + letter + ' se pone en rojo.';
+    else rmsg = '';
+    lastJson = '';
+    await refresh();
+    var i = document.getElementById('g-rosco'); if (i) i.focus();
+  }
+
+  async function onPass(btn) {
+    if (busy || offline) return;
+    busy = true; rmsg = ''; render();
+    var failed = false;
+    try { await rpc('app_rosco_pass', { letter: btn.getAttribute('data-pass') }); } catch (err) { failed = true; }
+    busy = false;
+    if (failed) { offline = true; render(); return; }
+    rmsg = 'Pasapalabra. Volverá en la siguiente vuelta.';
+    lastJson = '';
+    await refresh();
+    var i = document.getElementById('g-rosco'); if (i) i.focus();
+  }
+
   function finalBox(d) {
     if (!d.finished) return '';
     var all = d.all_solved, hasPlan = d.plan_body && String(d.plan_body).trim();
@@ -269,6 +372,7 @@ form button:disabled,input:disabled{opacity:.6}
   }
 
   function dayHtml(d) {
+    if (d.kind === 'rosco') return roscoDay(d);
     var h = hero(d) + '<div id="camino" style="height:0"></div><div style="display:flex;flex-direction:column;margin-top:-4px">';
     var started = d.words.some(function (w) { return w.status === 'solved' || w.fails > 0; });
     h += '<div class="row"><div class="rail"><div class="node" style="background:#2E5A47">' + SVG.tree + '</div><div class="line" style="border-left-color:' + (started ? '#2E5A47' : '#D4A73C') + '"></div></div><div style="display:flex;align-items:center;min-height:44px;padding-bottom:12px"><span class="kicker">Salida · ' + d.words.length + ' paradas</span></div></div>';
@@ -284,7 +388,7 @@ form button:disabled,input:disabled{opacity:.6}
       tabs += '<button class="tab" data-day="' + esc(d.id) + '"' + (d.id === cur ? ' aria-current="page"' : '') + (d.open ? '' : ' disabled') + '>' + (d.open ? '' : SVG.lockSm) + esc(d.title) + '</button>';
     });
     document.getElementById('tabs').innerHTML = tabs;
-    document.getElementById('banner').innerHTML = offline ? '<p class="banner" role="status">Sin conexión: puedes mirar lo que ya tenías, pero no probar palabras hasta que vuelva internet. No se gasta ningún intento.</p>' : '';
+    document.getElementById('banner').innerHTML = offline ? '<p class="banner" role="status">Sin conexión: puedes mirar lo que ya tenías, pero no responder hasta que vuelva internet. No se gasta ningún intento.</p>' : '';
     var d = dayById(cur);
     var keep = null, ae = document.activeElement;
     if (ae && ae.tagName === 'INPUT') keep = { id: ae.id, v: ae.value };
@@ -354,8 +458,10 @@ form button:disabled,input:disabled{opacity:.6}
       cur = b.getAttribute('data-day'); lastJson = ''; render();
       window.scrollTo(0, 0);
     });
-    document.getElementById('day').addEventListener('submit', onSubmit);
+    document.getElementById('day').addEventListener('submit', function (e) { if (e.target.closest('form[data-rosco]')) onRosco(e); else onSubmit(e); });
     document.getElementById('day').addEventListener('click', function (e) {
+      var pb = e.target.closest('button[data-pass]');
+      if (pb) { onPass(pb); return; }
       var b = e.target.closest('button[data-plan]');
       if (b) { planOpen = b.getAttribute('data-plan'); syncPlan(); document.getElementById('plan').scrollTop = 0; }
     });
