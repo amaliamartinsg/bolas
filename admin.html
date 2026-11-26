@@ -7,6 +7,7 @@
 <title>Panel de las chicas</title>
 <style>
 @font-face{font-family:'Fraunces';font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/fraunces-latin-wght-normal.woff2) format('woff2')}
+@font-face{font-family:'Fraunces';font-style:italic;font-weight:100 900;font-display:swap;src:url(fonts/fraunces-latin-wght-italic.woff2) format('woff2')}
 @font-face{font-family:'Figtree';font-style:normal;font-weight:300 900;font-display:swap;src:url(fonts/figtree-latin-wght-normal.woff2) format('woff2')}
 *{box-sizing:border-box}
 body{margin:0;background:#FBF3E4;color:#16342A;font-family:'Figtree',system-ui,sans-serif;display:flex;justify-content:center}
@@ -33,6 +34,29 @@ button:disabled{opacity:.5;cursor:default}
 details summary{cursor:pointer;font-weight:700;font-size:14px}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#16342A;color:#FBF3E4;padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;z-index:9}
 .toast.err{background:#A8232F}
+details.pvd{border:1.5px dashed #CFC3A6;border-radius:12px;padding:10px;background:#fff}
+.pvs{margin:6px 0 10px}.pvs.ok{color:#1F4A3A;font-weight:700}.pvs.diff{color:#A8232F;font-weight:700}
+.pv{max-width:420px;margin:0 auto;background:#FBF3E4;border:2px solid #16342A;border-radius:22px;overflow:hidden;padding-bottom:26px;font-family:'Figtree',system-ui,sans-serif}
+.pv .ph{position:relative;overflow:hidden;background:#A8232F;color:#FBF3E4;padding:20px 22px 30px;border-bottom:6px solid #D4A73C}
+.pv .ph .frame{position:absolute;inset:12px;border:2px solid #FBF3E4;border-radius:22px;opacity:.55;pointer-events:none}
+.pv .ph>*{position:relative}
+.pv .back{display:inline-block;border:2px solid #FBF3E4;color:#FBF3E4;border-radius:999px;font:700 14px 'Figtree',system-ui,sans-serif;padding:8px 16px;margin-bottom:16px}
+.pv .pill{background:#2E5A47;color:#FBF3E4;font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;padding:7px 14px;border-radius:999px 999px 999px 4px}
+.pv .ph .hi{margin:12px 0 0;font-family:'Fraunces',Georgia,serif;font-style:italic;font-weight:600;font-size:24px;color:#E9C46A}
+.pv .ph h1{margin:2px 0 0;font-family:'Figtree',system-ui,sans-serif;font-weight:800;font-size:38px;line-height:1.04;text-wrap:balance}
+.pv .pl{position:relative;margin:22px 18px 0;display:flex;flex-direction:column;gap:10px}
+.pv .pl:before{content:'';position:absolute;left:21px;top:26px;bottom:26px;width:3px;background:#D4A73C}
+.pv .st{position:relative;display:flex;gap:14px;align-items:center}
+.pv .n{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-family:'Fraunces',Georgia,serif;font-weight:800;font-size:20px;border:3px solid #FBF3E4}
+.pv .c{flex:1;min-width:0;background:#fff;border:2px solid #16342A;border-radius:14px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pv .c h2{margin:0;font-family:'Figtree',system-ui,sans-serif;font-weight:800;font-size:19px;line-height:1.12}
+.pv .c p{margin:3px 0 0;font-size:14px;line-height:1.35}
+.pv .t{flex:none;font-weight:700;font-size:14px;padding:5px 12px;border-radius:999px;background:#A8232F;color:#fff;border:2px solid #A8232F}
+.pv .t.soon{background:#fff;color:#A8232F}
+.pv .bye{margin:26px 18px 0;display:flex;align-items:center;gap:12px}
+.pv .bye i{flex:1;height:2px;background:#16342A}
+.pv .bye span{font-family:'Fraunces',Georgia,serif;font-style:italic;font-weight:600;font-size:22px}
+.pv .empty{margin:22px 18px 0;font-weight:700;color:#A8232F}
 :focus-visible{outline:3px solid #D4A73C;outline-offset:2px}
 </style>
 </head>
@@ -98,6 +122,34 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
   var ST = { solved: 'Acertada', blown: 'Bloqueada (3 fallos)', active: 'Le toca ahora', locked: 'Bloqueada' };
   function localDT(iso) { if (!iso) return ''; var d = new Date(iso), p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
+  var NC = [['#A8232F', '#fff'], ['#D4A73C', '#16342A'], ['#2E5A47', '#fff']];
+  // Misma lógica que planScreen() de index.html: así se ve el planning en el móvil de Sanae.
+  function planPreview(title, body) {
+    var items = String(body || '').split('\n').filter(function (l) { return l.trim(); });
+    var h = '<header class="ph"><div class="frame"></div><span class="back">← Volver</span><br><span class="pill">Planning completo</span><p class="hi">Sanae,</p><h1>' + esc(title || 'Planning') + '</h1></header>';
+    if (!items.length) return h + '<p class="empty">Planning vacío: la web no enseñará el botón del planning.</p>';
+    h += '<div class="pl">';
+    items.forEach(function (l, i) {
+      var q = l.split('|'), t = (q[0] || '').trim(), ti = (q[1] || '').trim(), de = q.slice(2).join('|').trim();
+      var col = NC[i % 3];
+      h += '<div class="st"><div class="n" style="background:' + col[0] + ';color:' + col[1] + '">' + (i + 1) + '</div><div class="c"><div style="min-width:0"><h2>' + esc(ti) + '</h2>' + (de ? '<p>' + esc(de) + '</p>' : '') + '</div><span class="t' + (t ? '' : ' soon') + '">' + esc(t || 'Después') + '</span></div></div>';
+    });
+    return h + '</div><div class="bye"><i></i><span>¡Prost, Sanae!</span><i></i></div>';
+  }
+  function normPlan(s) { return String(s == null ? '' : s).replace(/\r/g, '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n'); }
+  function pvStatus(d, title, body) {
+    return (String(title || '').trim() === String(d.plan_title || '').trim() && normPlan(body) === normPlan(d.plan_body))
+      ? '<p class="muted pvs ok">Igual que lo guardado: esto es lo que se ve ahora en la web.</p>'
+      : '<p class="muted pvs diff">Hay cambios sin guardar: la web todavía enseña la versión anterior. Pulsa «Guardar planning».</p>';
+  }
+  function updatePv(dayEl) {
+    var d = days.filter(function (x) { return x.id === dayEl.getAttribute('data-day'); })[0];
+    if (!d) return;
+    var title = val(dayEl, '[data-p="plan_title"]'), body = val(dayEl, '[data-p="plan_body"]');
+    dayEl.querySelector('[data-pvs]').innerHTML = pvStatus(d, title, body);
+    dayEl.querySelector('[data-pv]').innerHTML = planPreview(title, body);
+  }
+
   function render() {
     var h = '<div class="top"><h1>Panel de las chicas</h1><button id="out">Salir</button></div><p class="warn">Todo lo que cambies aquí se ve en el móvil de Sanae en unos segundos.</p>';
     days.forEach(function (d) {
@@ -114,7 +166,7 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
         h += '<button data-act="solve"' + (w.solved ? ' disabled' : '') + '>Darla por acertada</button><button data-act="resetw">Reiniciar (3 bolas)</button></div>';
         h += '<details><summary>Editar acertijo, respuestas y pista</summary><label>Palabra (cómo se enseña)<input type="text" data-f="label" value="' + esc(w.label) + '"></label><label>Acertijo<textarea data-f="riddle">' + esc(w.riddle) + '</textarea></label><label>Respuestas válidas (separadas por | )<input type="text" data-f="accept" value="' + esc(w.accept) + '"></label><label>Pista que desbloquea<input type="text" data-f="clue" value="' + esc(w.clue) + '"></label><div class="row"><button data-act="savew" class="pri">Guardar</button></div></details></div>';
       });
-      h += '<div class="card sub"><h3>Planning que desbloquea este día</h3><label>Título<input type="text" data-p="plan_title" value="' + esc(d.plan_title) + '"></label><label>Una línea por parada con formato «hora | título | descripción». Sin hora (sale «Después»), deja vacío antes de la primera barra: « | título | descripción»<textarea data-p="plan_body" style="min-height:190px">' + esc(d.plan_body) + '</textarea></label><div class="row"><button data-act="saveplan" class="pri">Guardar planning</button><button data-act="planforce" class="' + (d.plan_force ? 'on' : '') + '">' + (d.plan_force ? 'Enseñado a la fuerza (quitar)' : 'Enseñárselo ya aunque no haya acertado') + '</button></div><p class="muted">Se lo enseña la web cuando acierta las tres palabras del día, o si lo fuerzas aquí.</p></div></section>';
+      h += '<div class="card sub"><h3>Planning que desbloquea este día</h3><label>Título<input type="text" data-p="plan_title" value="' + esc(d.plan_title) + '"></label><label>Una línea por parada con formato «hora | título | descripción». Sin hora (sale «Después»), deja vacío antes de la primera barra: « | título | descripción»<textarea data-p="plan_body" style="min-height:190px">' + esc(d.plan_body) + '</textarea></label><details class="pvd" open><summary>Vista previa: así lo verá Sanae</summary><div data-pvs>' + pvStatus(d, d.plan_title, d.plan_body) + '</div><div class="pv" data-pv>' + planPreview(d.plan_title, d.plan_body) + '</div></details>' + '<div class="row"><button data-act="saveplan" class="pri">Guardar planning</button><button data-act="planforce" class="' + (d.plan_force ? 'on' : '') + '">' + (d.plan_force ? 'Enseñado a la fuerza (quitar)' : 'Enseñárselo ya aunque no haya acertado') + '</button></div><p class="muted">Se lo enseña la web cuando acierta las tres palabras del día, o si lo fuerzas aquí.</p></div></section>';
     });
     h += '<section class="card"><h2>Reiniciar todo</h2><p class="muted">Pone a cero los intentos, las palabras acertadas y los desbloqueos de todos los días, y quita «Abrir ya» y «Enseñar planning ya» (para la prueba general y justo antes de empezar). No toca los textos ni las fechas.</p><button class="red" data-act="resetall">Reiniciar todo el progreso</button></section>';
     app.innerHTML = h;
@@ -142,6 +194,11 @@ details summary{cursor:pointer;font-weight:700;font-size:14px}
     toast('Guardado');
     await load();
   }
+
+  app.addEventListener('input', function (e) {
+    var t = e.target, dayEl = t && t.getAttribute && t.getAttribute('data-p') && t.closest('[data-day]');
+    if (dayEl) updatePv(dayEl);
+  });
 
   app.addEventListener('click', async function (e) {
     var b = e.target.closest('button');
